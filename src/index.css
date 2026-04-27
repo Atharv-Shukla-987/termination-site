@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'MyCustomFont';
+  src: url('../public/karma/Future.otf') ;
+  font-weight: normal;
+  font-style: normal;
+}
+*{
+    font-family: 'MyCustomFont';
+    color: #700404;
+   
+}
+
+*:hover {
+    cursor: none;
+}
