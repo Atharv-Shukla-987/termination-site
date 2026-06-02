@@ -5,27 +5,36 @@ const TargetCursor = ({
   targetSelector = '.cursor-target',
   spinDuration = 2,
   hideDefaultCursor = true,
-  hoverDuration = 0.3,
+  hoverDuration = 0.2,
   parallaxOn = true
 }) => {
   const cursorRef = useRef(null);
-  const dotRef = useRef(null);
   const cornersRef = useRef(null);
   const spinTl = useRef(null);
+  const dotRef = useRef(null);
 
   const isActiveRef = useRef(false);
   const targetCornerPositionsRef = useRef(null);
+  const tickerFnRef = useRef(null);
   const activeStrengthRef = useRef(0);
-
-  const constants = useMemo(() => ({
-    borderWidth: 3,
-    cornerSize: 12
-  }), []);
 
   const isMobile = useMemo(() => {
     if (typeof window === 'undefined') return false;
-    return window.innerWidth <= 768 || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    const hasTouchScreen = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const isSmallScreen = window.innerWidth <= 768;
+    const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+    const mobileRegex = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i;
+    const isMobileUserAgent = mobileRegex.test(userAgent.toLowerCase());
+    return (hasTouchScreen && isSmallScreen) || isMobileUserAgent;
   }, []);
+
+  const constants = useMemo(
+    () => ({
+      borderWidth: 3,
+      cornerSize: 12
+    }),
+    []
+  );
 
   const moveCursor = useCallback((x, y) => {
     if (!cursorRef.current) return;
@@ -40,81 +49,171 @@ const TargetCursor = ({
   useEffect(() => {
     if (isMobile || !cursorRef.current) return;
 
-    const cursor = cursorRef.current;
-    const corners = cursor.querySelectorAll('.target-cursor-corner');
-    cornersRef.current = corners;
-
+    const originalCursor = document.body.style.cursor;
     if (hideDefaultCursor) {
       document.body.style.cursor = 'none';
     }
 
-    // 1. INITIAL SETTINGS (Replacing CSS Translates)
-    gsap.set(cursor, { xPercent: -50, yPercent: -50, x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    gsap.set(dotRef.current, { xPercent: -50, yPercent: -50 });
-    
-    const resetCorners = () => {
-      const { cornerSize } = constants;
-      const positions = [
-        { x: -cornerSize * 1.5, y: -cornerSize * 1.5 },
-        { x: cornerSize * 0.5, y: -cornerSize * 1.5 },
-        { x: cornerSize * 0.5, y: cornerSize * 0.5 },
-        { x: -cornerSize * 1.5, y: cornerSize * 0.5 }
-      ];
-      corners.forEach((corner, i) => {
-        gsap.to(corner, { x: positions[i].x, y: positions[i].y, duration: 0.3, ease: 'power3.out' });
-      });
+    const cursor = cursorRef.current;
+    cornersRef.current = cursor.querySelectorAll('.target-cursor-corner');
+
+    let activeTarget = null;
+    let resumeTimeout = null;
+
+    const leaveHandler = e => {
+      const target = e.currentTarget;
+      if (!target || target !== activeTarget) return;
+
+      gsap.ticker.remove(tickerFnRef.current);
+      isActiveRef.current = false;
+      targetCornerPositionsRef.current = null;
+      gsap.set(activeStrengthRef, { current: 0, overwrite: true });
+      activeTarget = null;
+
+      if (cornersRef.current) {
+        const corners = Array.from(cornersRef.current);
+        gsap.killTweensOf(corners);
+        const { cornerSize } = constants;
+        const positions = [
+          { x: -cornerSize * 1.5, y: -cornerSize * 1.5 },
+          { x: cornerSize * 0.5, y: -cornerSize * 1.5 },
+          { x: cornerSize * 0.5, y: cornerSize * 0.5 },
+          { x: -cornerSize * 1.5, y: cornerSize * 0.5 }
+        ];
+        const tl = gsap.timeline();
+        corners.forEach((corner, index) => {
+          tl.to(corner, { x: positions[index].x, y: positions[index].y, duration: 0.3, ease: 'power3.out' }, 0);
+        });
+      }
+
+      resumeTimeout = setTimeout(() => {
+        if (!activeTarget && cursorRef.current && spinTl.current) {
+          const currentRotation = gsap.getProperty(cursorRef.current, 'rotation');
+          const normalizedRotation = currentRotation % 360;
+          spinTl.current.kill();
+          spinTl.current = gsap
+            .timeline({ repeat: -1 })
+            .to(cursorRef.current, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+          gsap.to(cursorRef.current, {
+            rotation: normalizedRotation + 360,
+            duration: spinDuration * (1 - normalizedRotation / 360),
+            ease: 'none',
+            onComplete: () => {
+              spinTl.current?.restart();
+            }
+          });
+        }
+        resumeTimeout = null;
+      }, 50);
     };
 
-    resetCorners();
-
-    // 2. SPIN ANIMATION
-    const startSpin = () => {
-      spinTl.current = gsap.to(cursor, {
-        rotation: '+=360',
-        duration: spinDuration,
-        ease: 'none',
-        repeat: -1
-      });
+    const cleanupTarget = target => {
+      if (!target) return;
+      target.removeEventListener('mouseleave', leaveHandler);
     };
-    startSpin();
 
-    // 3. TICKER LOGIC (Magnetic Snap)
+    gsap.set(cursor, {
+      xPercent: -50,
+      yPercent: -50,
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2
+    });
+
+    const createSpinTimeline = () => {
+      if (spinTl.current) {
+        spinTl.current.kill();
+      }
+      spinTl.current = gsap
+        .timeline({ repeat: -1 })
+        .to(cursor, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+    };
+
+    createSpinTimeline();
+
     const tickerFn = () => {
-      if (!isActiveRef.current || !targetCornerPositionsRef.current) return;
-      
+      if (!targetCornerPositionsRef.current || !cursorRef.current || !cornersRef.current) {
+        return;
+      }
       const strength = activeStrengthRef.current;
-      const curX = gsap.getProperty(cursor, 'x');
-      const curY = gsap.getProperty(cursor, 'y');
-
+      if (strength === 0) return;
+      const cursorX = gsap.getProperty(cursorRef.current, 'x');
+      const cursorY = gsap.getProperty(cursorRef.current, 'y');
+      const corners = Array.from(cornersRef.current);
       corners.forEach((corner, i) => {
-        const targetPos = targetCornerPositionsRef.current[i];
-        // Calculate position relative to cursor center
-        const relX = targetPos.x - curX;
-        const relY = targetPos.y - curY;
-
         const currentX = gsap.getProperty(corner, 'x');
         const currentY = gsap.getProperty(corner, 'y');
-
-        gsap.set(corner, {
-          x: currentX + (relX - currentX) * strength,
-          y: currentY + (relY - currentY) * strength
+        const targetX = targetCornerPositionsRef.current[i].x - cursorX;
+        const targetY = targetCornerPositionsRef.current[i].y - cursorY;
+        const finalX = currentX + (targetX - currentX) * strength;
+        const finalY = currentY + (targetY - currentY) * strength;
+        const duration = strength >= 0.99 ? (parallaxOn ? 0.2 : 0) : 0.05;
+        gsap.to(corner, {
+          x: finalX,
+          y: finalY,
+          duration: duration,
+          ease: duration === 0 ? 'none' : 'power1.out',
+          overwrite: 'auto'
         });
       });
     };
 
-    // 4. EVENT HANDLERS
-    const onMouseMove = (e) => moveCursor(e.clientX, e.clientY);
-    
-    const onMouseOver = (e) => {
-      const target = e.target.closest(targetSelector);
-      if (!target || isActiveRef.current) return;
+    tickerFnRef.current = tickerFn;
 
-      isActiveRef.current = true;
+    const moveHandler = e => moveCursor(e.clientX, e.clientY);
+    window.addEventListener('mousemove', moveHandler);
+
+    const scrollHandler = () => {
+      if (!activeTarget || !cursorRef.current) return;
+      const mouseX = gsap.getProperty(cursorRef.current, 'x');
+      const mouseY = gsap.getProperty(cursorRef.current, 'y');
+      const elementUnderMouse = document.elementFromPoint(mouseX, mouseY);
+      const isStillOverTarget =
+        elementUnderMouse &&
+        (elementUnderMouse === activeTarget || elementUnderMouse.closest(targetSelector) === activeTarget);
+      if (!isStillOverTarget) {
+        leaveHandler({ currentTarget: activeTarget });
+      }
+    };
+    window.addEventListener('scroll', scrollHandler, { passive: true });
+
+    const mouseDownHandler = () => {
+      if (!dotRef.current) return;
+      gsap.to(dotRef.current, { scale: 0.7, duration: 0.3 });
+      gsap.to(cursorRef.current, { scale: 0.9, duration: 0.2 });
+    };
+
+    const mouseUpHandler = () => {
+      if (!dotRef.current) return;
+      gsap.to(dotRef.current, { scale: 1, duration: 0.3 });
+      gsap.to(cursorRef.current, { scale: 1, duration: 0.2 });
+    };
+
+    window.addEventListener('mousedown', mouseDownHandler);
+    window.addEventListener('mouseup', mouseUpHandler);
+
+    const enterHandler = e => {
+      const target = e.currentTarget;
+      if (!target || !cursorRef.current || !cornersRef.current) return;
+      if (activeTarget === target) return;
+      if (activeTarget) {
+        cleanupTarget(activeTarget);
+      }
+      if (resumeTimeout) {
+        clearTimeout(resumeTimeout);
+        resumeTimeout = null;
+      }
+
+      activeTarget = target;
+      const corners = Array.from(cornersRef.current);
+      corners.forEach(corner => gsap.killTweensOf(corner));
+      gsap.killTweensOf(cursorRef.current, 'rotation');
       spinTl.current?.pause();
-      gsap.to(cursor, { rotation: 0, duration: 0.2 });
+      gsap.set(cursorRef.current, { rotation: 0 });
 
       const rect = target.getBoundingClientRect();
       const { borderWidth, cornerSize } = constants;
+      const cursorX = gsap.getProperty(cursorRef.current, 'x');
+      const cursorY = gsap.getProperty(cursorRef.current, 'y');
 
       targetCornerPositionsRef.current = [
         { x: rect.left - borderWidth, y: rect.top - borderWidth },
@@ -123,88 +222,87 @@ const TargetCursor = ({
         { x: rect.left - borderWidth, y: rect.bottom + borderWidth - cornerSize }
       ];
 
-      // Animate strength from 0 to 1
-      const proxy = { val: 0 };
-      gsap.to(proxy, {
-        val: 1,
-        duration: hoverDuration,
-        ease: "power2.out",
-        onUpdate: () => { activeStrengthRef.current = proxy.val; }
+      isActiveRef.current = true;
+      gsap.ticker.add(tickerFnRef.current);
+
+      gsap.to(activeStrengthRef, { current: 1, duration: hoverDuration, ease: 'power2.out' });
+
+      corners.forEach((corner, i) => {
+        gsap.to(corner, {
+          x: targetCornerPositionsRef.current[i].x - cursorX,
+          y: targetCornerPositionsRef.current[i].y - cursorY,
+          duration: 0.2,
+          ease: 'power2.out'
+        });
       });
 
-      gsap.ticker.add(tickerFn);
-
-      const onMouseLeave = () => {
-        isActiveRef.current = false;
-        gsap.ticker.remove(tickerFn);
-        
-        const exitProxy = { val: activeStrengthRef.current };
-        gsap.to(exitProxy, {
-          val: 0,
-          duration: 0.3,
-          onUpdate: () => { activeStrengthRef.current = exitProxy.val; },
-          onComplete: () => {
-            resetCorners();
-            startSpin();
-          }
-        });
-        target.removeEventListener('mouseleave', onMouseLeave);
-      };
-
-      target.addEventListener('mouseleave', onMouseLeave);
+      target.addEventListener('mouseleave', leaveHandler);
     };
 
-    const onMouseDown = () => {
-      gsap.to(dotRef.current, { scale: 1.5, duration: 0.2 });
-      gsap.to(cursor, { scale: 0.8, duration: 0.2 });
-    };
-    const onMouseUp = () => {
-      gsap.to(dotRef.current, { scale: 1, duration: 0.2 });
-      gsap.to(cursor, { scale: 1, duration: 0.2 });
-    };
-
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseover', onMouseOver);
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mouseup', onMouseUp);
+    const targetElements = Array.from(document.querySelectorAll(targetSelector));
+    targetElements.forEach(target => target.addEventListener('mouseenter', enterHandler));
 
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseover', onMouseOver);
-      window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mouseup', onMouseUp);
-      gsap.ticker.remove(tickerFn);
+      if (tickerFnRef.current) {
+        gsap.ticker.remove(tickerFnRef.current);
+      }
+      window.removeEventListener('mousemove', moveHandler);
+      targetElements.forEach(target => target.removeEventListener('mouseenter', enterHandler));
+      window.removeEventListener('scroll', scrollHandler);
+      window.removeEventListener('mousedown', mouseDownHandler);
+      window.removeEventListener('mouseup', mouseUpHandler);
+      if (activeTarget) {
+        cleanupTarget(activeTarget);
+      }
       spinTl.current?.kill();
-      document.body.style.cursor = 'auto';
+      document.body.style.cursor = originalCursor;
+      isActiveRef.current = false;
+      targetCornerPositionsRef.current = null;
+      activeStrengthRef.current = 0;
     };
-  }, [isMobile, moveCursor, targetSelector, spinDuration, hoverDuration, constants, hideDefaultCursor]);
+  }, [targetSelector, spinDuration, moveCursor, constants, hideDefaultCursor, isMobile, hoverDuration, parallaxOn]);
 
-  if (isMobile) return null;
+  useEffect(() => {
+    if (isMobile || !cursorRef.current || !spinTl.current) return;
+    if (spinTl.current.isActive()) {
+      spinTl.current.kill();
+      spinTl.current = gsap
+        .timeline({ repeat: -1 })
+        .to(cursorRef.current, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+    }
+  }, [spinDuration, isMobile]);
+
+  if (isMobile) {
+    return null;
+  }
 
   return (
     <div
       ref={cursorRef}
       className="fixed top-0 left-0 w-0 h-0 pointer-events-none z-[9999]"
+      style={{ willChange: 'transform' }}
     >
-      {/* Center Dot */}
       <div
         ref={dotRef}
-        className="absolute bg-white rounded-full w-1 h-1"
+        className="absolute top-1/2 left-1/2 w-1 h-1 bg-white rounded-full -translate-x-1/2 -translate-y-1/2"
+        style={{ willChange: 'transform' }}
       />
-
-      {/* Corners */}
-      {[...Array(4)].map((_, i) => (
-        <div
-          key={i}
-          className="target-cursor-corner absolute w-3 h-3 border-[2px] border-white"
-          style={{
-            borderRight: i === 1 || i === 2 ? '2px solid white' : 'none',
-            borderLeft: i === 0 || i === 3 ? '2px solid white' : 'none',
-            borderTop: i === 0 || i === 1 ? '2px solid white' : 'none',
-            borderBottom: i === 2 || i === 3 ? '2px solid white' : 'none',
-          }}
-        />
-      ))}
+      <div
+        className="target-cursor-corner absolute top-1/2 left-1/2 w-3 h-3 border-[3px] border-white -translate-x-[150%] -translate-y-[150%] border-r-0 border-b-0"
+        style={{ willChange: 'transform' }}
+      />
+      <div
+        className="target-cursor-corner absolute top-1/2 left-1/2 w-3 h-3 border-[3px] border-white translate-x-1/2 -translate-y-[150%] border-l-0 border-b-0"
+        style={{ willChange: 'transform' }}
+      />
+      <div
+        className="target-cursor-corner absolute top-1/2 left-1/2 w-3 h-3 border-[3px] border-white translate-x-1/2 translate-y-1/2 border-l-0 border-t-0"
+        style={{ willChange: 'transform' }}
+      />
+      <div
+        className="target-cursor-corner absolute top-1/2 left-1/2 w-3 h-3 border-[3px] border-white -translate-x-[150%] translate-y-1/2 border-r-0 border-t-0"
+        style={{ willChange: 'transform' }}
+      />
     </div>
   );
 };

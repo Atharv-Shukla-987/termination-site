@@ -7,5 +7,5 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  assetsInclude: ["**/*.obj"],
+  assetsInclude: ["**/*.obj", "**/*.gltf", "**/*.glb "],
 })
