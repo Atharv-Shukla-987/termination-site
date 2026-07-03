@@ -1,17 +1,290 @@
 @import "tailwindcss";
 
+/* ============================================================
+   FONTS
+   ============================================================ */
 @font-face {
-  font-family: 'MyCustomFont';
-  src: url('../public/karma/Future.otf') ;
+  font-family: 'Future';
+  src: url('/karma/Future.otf') format('opentype');
   font-weight: normal;
   font-style: normal;
+  font-display: swap;
 }
-*{
-    font-family: 'MyCustomFont';
-    color: #700404;
-   
+@font-face {
+  font-family: 'Karma Suture';
+  src: url('/karma/Karma Suture.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
 }
 
-*:hover {
-    cursor: none;
+/* ============================================================
+   DESIGN TOKENS  (Tailwind v4 @theme -> generates utilities)
+   ============================================================ */
+@theme {
+  --color-ink: #080808;
+  --color-maroon: #220707;
+  --color-maroon-2: #2c0a0a;
+  --color-blood: #700404;
+  --color-blood-2: #9a0a0a;
+  --color-creame: #edd9cc;
+  --color-ember: #ff6a00;
+  --color-ember-2: #ffb347;
+  --color-danger: #ff2a1a;
+  --color-steel: #1b1010;
+  --color-steel-2: #2a1616;
+
+  --font-brand: 'Karma Suture', 'Future', system-ui, sans-serif;
+  --font-display: 'Future', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Consolas, monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+:root {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--color-ink);
+  color: var(--color-creame);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--color-ember);
+  color: var(--color-ink);
+}
+
+/* Custom industrial scrollbar */
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-track { background: var(--color-ink); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(var(--color-blood), var(--color-maroon));
+  border: 2px solid var(--color-ink);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-blood-2); }
+
+/* Hide the OS cursor so the TargetCursor reads clearly (desktop only) */
+@media (pointer: fine) {
+  html, body { cursor: none; }
+}
+
+/* ============================================================
+   REUSABLE COMPONENT CLASSES
+   ============================================================ */
+
+/* Blueprint grid background */
+.bp-grid {
+  background-color: var(--color-maroon);
+  background-image:
+    linear-gradient(to right, rgba(8, 8, 8, 0.6) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 8, 8, 0.6) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+/* Fine scanline overlay */
+.scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.18) 3px,
+    rgba(0, 0, 0, 0) 4px
+  );
+  mix-blend-mode: overlay;
+  opacity: 0.5;
+}
+
+/* Diagonal hazard stripes (backgrounds) */
+.hazard {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-ember) 0 22px,
+    var(--color-ink) 22px 44px
+  );
+}
+
+/* Riveted metal panel */
+.panel {
+  position: relative;
+  background: linear-gradient(180deg, var(--color-steel-2), var(--color-steel));
+  border: 1px solid rgba(237, 217, 204, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(237, 217, 204, 0.06),
+    inset 0 0 30px rgba(0, 0, 0, 0.5),
+    0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.panel::before,
+.panel::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #5a5a5a, #111);
+  box-shadow: inset 0 0 2px #000;
+}
+.panel::before { top: 10px; left: 10px; }
+.panel::after { top: 10px; right: 10px; }
+
+/* Ember-glow text */
+.glow {
+  text-shadow:
+    0 0 8px rgba(255, 106, 0, 0.55),
+    0 0 24px rgba(255, 106, 0, 0.35),
+    0 2px 2px rgba(0, 0, 0, 0.6);
+}
+.glow-blood {
+  text-shadow:
+    0 0 10px rgba(154, 10, 10, 0.7),
+    0 0 30px rgba(112, 4, 4, 0.5);
+}
+
+/* Eyebrow / technical label */
+.eyebrow {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.35em;
+  font-size: 0.72rem;
+  color: var(--color-ember);
+}
+
+/* Metal CTA button */
+.btn-forge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 0.85rem 1.8rem;
+  color: var(--color-creame);
+  background: linear-gradient(180deg, var(--color-blood-2), var(--color-blood));
+  border: 1px solid rgba(255, 106, 0, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 179, 71, 0.4),
+    0 0 0 rgba(255, 106, 0, 0);
+  transition: transform 0.15s ease, box-shadow 0.25s ease, background 0.25s ease;
+}
+.btn-forge:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, #b81111, var(--color-blood-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 179, 71, 0.6),
+    0 0 26px rgba(255, 106, 0, 0.5);
+}
+.btn-forge:active { transform: translateY(0); }
+
+/* Ghost / outline button */
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 0.8rem 1.6rem;
+  color: var(--color-creame);
+  border: 1px solid rgba(237, 217, 204, 0.28);
+  background: rgba(8, 8, 8, 0.3);
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+.btn-ghost:hover {
+  border-color: var(--color-ember);
+  color: var(--color-ember);
+  background: rgba(255, 106, 0, 0.06);
+}
+
+/* Corner ticks used to frame elements like a HUD */
+.hud-frame {
+  position: relative;
+}
+.hud-frame::before,
+.hud-frame::after {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-ember);
+}
+.hud-frame::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.hud-frame::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+/* ============================================================
+   KEYFRAMES
+   ============================================================ */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee { animation: marquee 22s linear infinite; }
+
+@keyframes hazard-slide {
+  from { background-position: 0 0; }
+  to { background-position: 88px 0; }
+}
+.animate-hazard { animation: hazard-slide 2.5s linear infinite; }
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.4; }
+  94% { opacity: 1; }
+  96% { opacity: 0.6; }
+  97% { opacity: 1; }
+}
+.animate-flicker { animation: flicker 6s linear infinite; }
+
+@keyframes float-bot {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-14px) rotate(1deg); }
+}
+.animate-float { animation: float-bot 5s ease-in-out infinite; }
+
+@keyframes spark-rise {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(-160px) scale(0.2); opacity: 0; }
+}
+
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin-slow 14s linear infinite; }
+.animate-spin-slow-rev { animation: spin-slow 18s linear infinite reverse; }
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 106, 0, 0.5); }
+  70% { box-shadow: 0 0 0 18px rgba(255, 106, 0, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 106, 0, 0); }
+}
+.animate-pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
